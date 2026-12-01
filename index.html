@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kholis Fauzan - Asisten AI</title>
+<style>
+:root{--bg:#f6f7f9;--side:#1f2430;--card:#fff;--text:#1d2129;--accent:#4f46e5;--border:#e3e6eb}
+@media(prefers-color-scheme:dark){:root{--bg:#14161b;--card:#1f232b;--text:#e8eaee;--border:#2c313b}}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;font-family:system-ui,sans-serif;background:var(--bg);color:var(--text)}
+#sidebar{width:240px;background:var(--side);color:#fff;padding:16px;display:flex;flex-direction:column;gap:10px}
+#sidebar h1{font-size:18px;margin:0 0 8px}
+#modes{display:flex;flex-direction:column;gap:6px;flex:1;overflow-y:auto}
+.sb{background:transparent;color:#fff;border:1px solid #384050;border-radius:8px;padding:10px;text-align:left;cursor:pointer;font-size:14px}
+.sb.active,.sb:hover{background:#384050}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+header{padding:14px 18px;border-bottom:1px solid var(--border);font-weight:600;display:flex;gap:10px;align-items:center}
+#menu{display:none;background:none;border:0;font-size:20px;color:var(--text);cursor:pointer}
+#chat{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:min(720px,88%);padding:12px 14px;border-radius:14px;line-height:1.55;white-space:pre-wrap;word-wrap:break-word}
+.msg.user{align-self:flex-end;background:var(--accent);color:#fff}
+.msg.assistant{align-self:flex-start;background:var(--card);border:1px solid var(--border)}
+.msg pre{background:#0f1218;color:#e6e6e6;padding:10px;border-radius:8px;overflow-x:auto;margin:8px 0;white-space:pre}
+.msg code{font-family:ui-monospace,monospace;background:rgba(127,127,127,.2);padding:1px 4px;border-radius:4px}
+.msg pre code{background:none;padding:0}
+.hint{margin:auto;text-align:center;opacity:.65;max-width:420px}
+#composer{display:flex;gap:8px;padding:14px;border-top:1px solid var(--border)}
+textarea,input{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px}
+#input{flex:1;resize:none;max-height:160px;border-radius:12px;padding:12px}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:12px;padding:0 20px;cursor:pointer;font-weight:600;min-height:40px}
+.btn:disabled{opacity:.5}
+dialog{border:1px solid var(--border);border-radius:14px;background:var(--card);color:var(--text);max-width:420px;width:90%}
+dialog label{display:block;margin:12px 0 4px;font-size:14px}
+dialog input{width:100%}
+dialog small{opacity:.7;display:block;margin-top:10px;line-height:1.4}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+@media(max-width:720px){
+#sidebar{position:fixed;inset:0 auto 0 0;transform:translateX(-100%);transition:.2s;z-index:10}
+#sidebar.open{transform:none}#menu{display:block}}
+</style>
+</head>
+<body>
+<aside id="sidebar">
+  <h1>🤖 Kholis Fauzan</h1>
+  <div id="modes"></div>
+  <button class="sb" id="settings">⚙️ Pengaturan API Key</button>
+  <button class="sb" id="clear">🗑️ Hapus percakapan</button>
+</aside>
+<main>
+  <header><button id="menu">☰</button><span id="title">Umum</span></header>
+  <div id="chat"></div>
+  <div id="composer">
+    <textarea id="input" rows="1" placeholder="Tulis pesan... (Enter kirim, Shift+Enter baris baru)"></textarea>
+    <button class="btn" id="send">Kirim</button>
+  </div>
+</main>
+
+<dialog id="dlg">
+  <h3 style="margin:0">Pengaturan</h3>
+  <label for="key">Anthropic API Key</label>
+  <input id="key" type="password" placeholder="sk-ant-..." autocomplete="off">
+  <label for="model">Model</label>
+  <input id="model" value="claude-sonnet-5-5">
+  <small>Key disimpan hanya di browser perangkat ini (localStorage) dan dikirim langsung ke Anthropic. Ambil key di console.anthropic.com. Jangan menaruh key di dalam kode atau GitHub.</small>
+  <div class="row"><button class="sb" id="cancel" style="color:inherit;border-color:var(--border)">Batal</button><button class="btn" id="save">Simpan</button></div>
+</dialog>
+
+<script>
+const NAME = "Kholis Fauzan";
+const BASE = `Kamu adalah ${NAME}, asisten AI yang ramah, jelas, dan praktis untuk kehidupan sehari-hari. Jika ditanya namamu, jawab bahwa kamu adalah ${NAME}. Jawab dalam bahasa yang dipakai pengguna (default Bahasa Indonesia). Beri jawaban ringkas dan langsung bisa dipakai.`;
+const MODES = {
+  umum:["💬 Umum","Tanya apa saja, misalnya: buatkan jadwal belajar seminggu.",""],
+  masak:["🍳 Memasak","Contoh: resep makan malam dari telur, tahu, dan bayam."," Fokus: resep, ide menu, substitusi bahan, dan tips memasak dengan bahan yang mudah didapat."],
+  belajar:["📚 Belajar","Contoh: jelaskan fotosintesis seperti untuk anak SMP."," Fokus: menjelaskan materi langkah demi langkah dengan contoh sederhana, lalu beri latihan singkat."],
+  menulis:["✍️ Menulis","Contoh: tulis email izin tidak masuk kerja yang sopan."," Fokus: membantu menulis dan merapikan email, surat, CV, dan caption dengan gaya yang tepat."],
+  kesehatan:["💪 Kesehatan","Contoh: tips tidur lebih nyenyak."," Fokus: informasi kesehatan umum dan gaya hidup. Kamu bukan dokter; untuk gejala serius sarankan ke tenaga medis."],
+  keuangan:["💰 Keuangan","Contoh: buat anggaran bulanan gaji 5 juta."," Fokus: perencanaan anggaran dan literasi keuangan. Kamu bukan penasihat keuangan berlisensi."],
+  terjemah:["🌐 Penerjemah","Contoh: terjemahkan ke Inggris: Terima kasih atas bantuannya."," Fokus: menerjemahkan teks dengan alami dan jelaskan nuansa bila perlu."]
+};
+const $ = id => document.getElementById(id);
+const store = {get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let mode = store.get("mode","umum"), history = store.get("hist-"+mode,[]);
+
+const esc = t => t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+function md(t){
+  t = esc(t).replace(/```\w*\n([\s\S]*?)(```|$)/g,(m,c)=>`<pre><code>${c}</code></pre>`);
+  return t.replace(/`([^`\n]+)`/g,"<code>$1</code>").replace(/\*\*(.+?)\*\*/g,"<b>$1</b>");
+}
+function add(role,text){
+  const d=document.createElement("div"); d.className="msg "+role;
+  d.innerHTML = role==="user"?esc(text):md(text);
+  $("chat").appendChild(d); $("chat").scrollTop=$("chat").scrollHeight; return d;
+}
+function render(){
+  $("title").textContent = MODES[mode][0]; $("chat").innerHTML="";
+  if(!history.length) $("chat").innerHTML=`<div class="hint"><h2>${MODES[mode][0]}</h2><p>${MODES[mode][1]}</p></div>`;
+  history.forEach(m=>add(m.role,m.content));
+  document.querySelectorAll("#modes .sb").forEach(b=>b.classList.toggle("active",b.dataset.m===mode));
+}
+function setMode(m){mode=m;store.set("mode",m);history=store.get("hist-"+m,[]);$("sidebar").classList.remove("open");render();}
+
+async function send(){
+  const text=$("input").value.trim(); if(!text||$("send").disabled) return;
+  const key=store.get("apikey","");
+  if(!key){ $("key").value=""; $("model").value=store.get("model","claude-sonnet-5-5"); $("dlg").showModal(); return; }
+  $("input").value=""; if(!history.length) $("chat").innerHTML="";
+  history.push({role:"user",content:text}); add("user",text);
+  const bubble=add("assistant","…"); $("send").disabled=true; let out="";
+  try{
+    const res=await fetch("https://api.anthropic.com/v1/messages",{
+      method:"POST",
+      headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify({model:store.get("model","claude-sonnet-5-5"),max_tokens:2000,stream:true,system:BASE+MODES[mode][2],messages:history.slice(-30)})
+    });
+    if(!res.ok){ let m=await res.text(); try{m=JSON.parse(m).error.message}catch{} throw new Error(m); }
+    const reader=res.body.getReader(), dec=new TextDecoder(); let buf="";
+    while(true){
+      const {done,value}=await reader.read(); if(done) break;
+      buf+=dec.decode(value,{stream:true}); const lines=buf.split("\n"); buf=lines.pop();
+      for(const l of lines){
+        if(!l.startsWith("data: ")) continue;
+        try{const j=JSON.parse(l.slice(6)); if(j.type==="content_block_delta"&&j.delta?.text){out+=j.delta.text;bubble.innerHTML=md(out);$("chat").scrollTop=$("chat").scrollHeight;}}catch{}
+      }
+    }
+    history.push({role:"assistant",content:out}); store.set("hist-"+mode,history);
+  }catch(e){ bubble.textContent="⚠️ "+e.message; history.pop(); }
+  $("send").disabled=false; $("input").focus();
+}
+
+Object.entries(MODES).forEach(([k,v])=>{const b=document.createElement("button");b.className="sb";b.textContent=v[0];b.dataset.m=k;b.onclick=()=>setMode(k);$("modes").appendChild(b);});
+$("send").onclick=send;
+$("input").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}});
+$("clear").onclick=()=>{history=[];store.set("hist-"+mode,history);render();};
+$("menu").onclick=()=>$("sidebar").classList.toggle("open");
+$("settings").onclick=()=>{$("key").value=store.get("apikey","");$("model").value=store.get("model","claude-sonnet-5-5");$("dlg").showModal();};
+$("cancel").onclick=()=>$("dlg").close();
+$("save").onclick=()=>{store.set("apikey",$("key").value.trim());store.set("model",$("model").value.trim()||"claude-sonnet-5-5");$("dlg").close();};
+render();
+</script>
+</body>
+</html>
